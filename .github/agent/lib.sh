@@ -10,19 +10,22 @@ AGENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="$AGENT_DIR/config.json"
 REPO="${GITHUB_REPOSITORY:?}"
 REPO_NAME="${REPO#*/}"
+AGENT_BOT="nunomz-agent[bot]" # the App that writes for the pipeline
 SERVER_URL="${GITHUB_SERVER_URL:-https://github.com}"
 
 # Every gh call goes through here: GitHub sometimes answers with a passing error,
 # and one of those once lost an issue. Only those are retried, never a refusal.
-# Commands that read a file from standard input must not depend on this retry.
+# Not for commands that read standard input: a second try would read nothing.
+# Starting a workflow is retried only if GitHub cannot have received the request.
 gh() {
-  local try rc out err
+  local try rc out err passing='HTTP 5[0-9][0-9]|timeout|timed out|connection (reset|refused)|error connecting|unexpected EOF|TLS handshake'
+  [[ "$1 ${2:-}" == "workflow run" ]] && passing='connection refused|error connecting|no such host'
   err=$(mktemp)
   for try in 1 2 3; do
     rc=0
     out=$(command gh "$@" 2>"$err") || rc=$?
     if [[ $rc -eq 0 || $try -eq 3 ]] ||
-      ! grep -qiE 'HTTP 5[0-9][0-9]|timeout|timed out|connection (reset|refused)|error connecting|unexpected EOF|TLS handshake' "$err"; then
+      ! grep -qiE "$passing" "$err"; then
       break
     fi
     echo "gh failed (try $try), retrying: $(head -c 200 "$err")" >&2
@@ -83,9 +86,11 @@ comment() { # number body (issues and PRs share the comments API)
   gh issue comment "$1" -R "$REPO" --body "$2" >/dev/null
 }
 
-# Number of the open agent PR for a branch, or empty.
+# Number of the open agent PR for a branch, or empty. A stranger's fork can use the
+# same branch name, so those do not count.
 pr_for_branch() {
-  gh pr list -R "$REPO" --head "$1" --state open --json number --jq '.[0].number // empty'
+  gh pr list -R "$REPO" --head "$1" --state open --json number,isCrossRepository \
+    --jq '[.[] | select(.isCrossRepository == false)][0].number // empty'
 }
 
 # The issue an agent branch belongs to: agent/issue-42 -> 42.

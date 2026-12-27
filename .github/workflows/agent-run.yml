@@ -48,6 +48,9 @@ jobs:
   implement:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # This job runs on the default branch, so without this it could plant files in the
+    # cache that release builds restore.
+    cache-mode: none
     permissions:
       contents: read
       issues: read
@@ -153,6 +156,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: write # labels, when the App token is missing
     defaults:
       run:
         shell: bash
@@ -192,8 +196,7 @@ jobs:
       - name: Publish result
         if: steps.app.outcome == 'success'
         env:
-          PR: ${{ needs.implement.outputs.pr }}
-          BRANCH: ${{ needs.implement.outputs.branch }}
+          # Untrusted. The branch and PR are worked out from the issue number instead.
           START_SHA: ${{ needs.implement.outputs.base_sha }}
           CLAUDE_CONCLUSION: ${{ needs.implement.outputs.conclusion }}
           STRUCTURED: ${{ needs.implement.outputs.structured }}
@@ -202,7 +205,11 @@ jobs:
         run: bash "$RUNNER_TEMP/agent/run-finish.sh"
 
       - name: Report a broken run
-        if: always() && steps.app.outcome != 'success'
+        if: failure() || (always() && steps.app.outcome != 'success')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          source "$RUNNER_TEMP/agent/lib.sh"
-          notify "💥 agent-run for #$ISSUE crashed before it could report. $(run_url)"
+          source .github/agent/lib.sh
+          remove_labels "$ISSUE" agent:working || true
+          add_labels "$ISSUE" agent:failed || true
+          notify "💥 agent-run for #$ISSUE crashed before it could report. Re-apply the \`agent\` label to retry. $(run_url)"

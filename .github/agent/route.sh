@@ -9,6 +9,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 ev() { jq -r "$1" "$EVENT_PATH"; }
 
+# If starting the work fails, the issue must not stay marked as being worked on:
+# the next attempt would be ignored.
+marked=""
+trap 'rc=$?; [[ $rc -eq 0 || -z "$marked" ]] || remove_labels "$marked" agent:working || true; exit $rc' EXIT
+start_work() { marked=$1; add_labels "$1" agent:working; }
+
 case "$EVENT_NAME" in
   issues)
     # Label "agent" added to an issue: start (or restart) the work.
@@ -17,7 +23,7 @@ case "$EVENT_NAME" in
       echo "Issue #$n is already being worked on."; exit 0
     fi
     remove_labels "$n" agent:failed agent:needs-info
-    add_labels "$n" agent:working
+    start_work "$n"
     # Restart on an issue that already has a PR: continue on that PR.
     pr=$(pr_for_branch "agent/issue-$n")
     if [[ -n "$pr" ]]; then
@@ -41,7 +47,7 @@ $(issue_url "$n")"
         notify "🔍 Re-running Codex review on PR #$n
 $(pr_url "$n")"
       elif [[ "$body" == *@claude* ]]; then
-        add_labels "$issue" agent:working
+        start_work "$issue"
         dispatch_run "$issue" fix "$n" "The owner asked for changes in PR comment $(ev .comment.html_url). Do what it asks."
         notify "🛠 Claude is addressing your comment on PR #$n
 $(pr_url "$n")"
@@ -50,7 +56,7 @@ $(pr_url "$n")"
       # The owner answered the agent's questions on the issue.
       has_label "$n" agent:needs-info || { echo "Issue #$n is not waiting for info."; exit 0; }
       remove_labels "$n" agent:needs-info
-      add_labels "$n" agent:working
+      start_work "$n"
       pr=$(pr_for_branch "agent/issue-$n")
       if [[ -n "$pr" ]]; then
         dispatch_run "$n" fix "$pr" "The owner answered your questions on the issue (latest comments). Continue."
@@ -67,7 +73,7 @@ $(issue_url "$n")"
     n=$(ev .pull_request.number)
     issue=$(issue_from_branch "$(ev .pull_request.head.ref)")
     [[ -n "$issue" ]] || exit 0
-    add_labels "$issue" agent:working
+    start_work "$issue"
     dispatch_run "$issue" fix "$n" "The owner submitted a review requesting changes: $(ev .review.html_url). Address every point."
     notify "🛠 Claude is addressing your review on PR #$n
 $(pr_url "$n")"

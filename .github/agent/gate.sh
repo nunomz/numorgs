@@ -42,7 +42,10 @@ if [[ -n "${HEAD_SHA:-}" && "$HEAD_SHA" != "$sha" ]]; then
 fi
 
 marker="<!-- agent-gate:$sha -->"
-comments=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[].body')
+# Only what this gate wrote itself counts: its App's comments that begin with a marker.
+# Anyone can comment on a public repo, and the App also posts text written by Claude.
+comments=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq \
+  '.[] | select(.user.login == "'"$AGENT_BOT"'" and (.body | startswith("<!-- agent-gate"))) | .body | split("\n")[0:2] | join(" ") | gsub("\r"; "")')
 if grep -qF "$marker" <<<"$comments"; then
   echo "Already decided for $sha."; exit 0
 fi
@@ -71,7 +74,8 @@ fi
 missing=()
 while IFS= read -r req; do
   [[ -z "$req" ]] && continue
-  jq -e --arg n "$req" 'any(.[]; .name == $n)' <<<"$checks" >/dev/null || missing+=("$req")
+  # Skipped is not passed: a build is skipped when the test job before it was lost.
+  jq -e --arg n "$req" 'any(.[]; .name == $n and .conclusion != "skipped" and .conclusion != "neutral")' <<<"$checks" >/dev/null || missing+=("$req")
 done < <(cfg '.required_checks[]')
 if [[ ${#missing[@]} -gt 0 && -z "$rejected" ]]; then
   echo "Required check(s) not reported yet: ${missing[*]}; waiting."; exit 0
@@ -94,7 +98,10 @@ case "$review_state" in
   "" | pending)
     echo "Codex review not finished for $sha; waiting."; exit 0 ;;
   error)
-    comment "$PR" "$marker
+    # Its own marker, so that a repeated review can still lead to a merge.
+    error_marker="<!-- agent-gate-error:$sha -->"
+    if grep -qF "$error_marker" <<<"$comments"; then echo "Still waiting for a review that runs."; exit 0; fi
+    comment "$PR" "$error_marker
 🤖 **Codex review could not run** for $sha, so this PR will not auto-merge. Comment \`/review\` to retry, or review it yourself."
     add_labels "$PR" agent:needs-human
     notify "⚠️ Codex review failed to run on PR #$PR (auth expired?). Needs you:
@@ -135,15 +142,16 @@ if [[ -n "$failed" ]]; then
   rounds=$(grep -cF '<!-- agent-fix-round -->' <<<"$comments" || true)
   if [[ "$rounds" -lt "$max" ]]; then
     round=$((rounds + 1))
+    add_labels "$issue" agent:working
+    dispatch_run "$issue" fix "$PR" "Auto-fix round $round/$max. These failed on $sha:
+$failed
+Read the failing logs (gh run view <run-id> --log-failed) and the latest Codex review comment on the PR, then fix the causes."
+    # Only now: a round that could not start must be tried again.
     comment "$PR" "$marker
 <!-- agent-fix-round -->
 🤖 **Auto-fix round $round/$max** for $sha:
 
 $failed"
-    add_labels "$issue" agent:working
-    dispatch_run "$issue" fix "$PR" "Auto-fix round $round/$max. These failed on $sha:
-$failed
-Read the failing logs (gh run view <run-id> --log-failed) and the latest Codex review comment on the PR, then fix the causes."
     notify "🔁 PR #$PR failed checks, auto-fix round $round/$max:
 $failed
 $(pr_url "$PR")"
@@ -177,11 +185,13 @@ files=$(jq -r .changedFiles <<<"$pr_json")
 
 # (Explicit if/fi: a trailing failed `&&` would make the loop, and with
 # `set -e` the whole script, exit non-zero when nothing matches.)
-blocked=$(gh pr diff "$PR" -R "$REPO" --name-only | while IFS= read -r f; do
+# A rename counts for both names.
+paths=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
+blocked=$(while IFS= read -r f; do
   while IFS= read -r re; do
     if [[ -n "$re" ]] && grep -qE -- "$re" <<<"$f"; then echo "$f"; break; fi
   done < <(cfg '.automerge.blocked_paths[]')
-done)
+done <<<"$paths")
 [[ -z "$blocked" ]] || reasons+=("it touches protected paths: $(paste -sd, <<<"$blocked")")
 
 if [[ ${#reasons[@]} -eq 0 ]]; then

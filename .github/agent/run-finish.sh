@@ -2,14 +2,21 @@
 # agent-run, job "publish": the only place that writes to GitHub on Claude's
 # behalf. Claude runs in the separate implement job with a read-only token.
 #
-# Env: ISSUE, PR (may be empty), MODE, BRANCH, START_SHA, CLAUDE_CONCLUSION,
+# Everything from the implement job is untrusted, its job outputs included: START_SHA,
+# CLAUDE_CONCLUSION, STRUCTURED and RESULT_DIR. Where to push is worked out here.
+#
+# Env: ISSUE and MODE (from the dispatch), START_SHA, CLAUDE_CONCLUSION,
 #      STRUCTURED (Claude's JSON result), RESULT_DIR (the implement job's
 #      packaged result), GH_TOKEN (GitHub App token)
 #      + lib.sh requirements.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+[[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Bad issue number"; exit 1; }
+[[ "${START_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || START_SHA=none
 base=$(cfg .base_branch)
+BRANCH="agent/issue-$ISSUE"
+PR=$(pr_for_branch "$BRANCH")
 out() { [[ -n "${STRUCTURED:-}" ]] && jq -r "$1 // empty" <<<"$STRUCTURED" 2>/dev/null || true; }
 
 outcome=$(out .outcome)
@@ -126,7 +133,10 @@ Closes #$ISSUE
 
 ---
 🤖 Opened by the agent pipeline: Claude implements, Codex reviews, \`agent-gate\` merges when CI and review pass and the change is inside the auto-merge scope. Comment \`@claude …\` to request changes, \`/review\` to re-run Codex, or add \`agent:hold\` to stop auto-merge."
-  PR=$(gh pr create -R "$REPO" --base "$base" --head "$BRANCH" --title "$title" --body "$body" | sed -n 's#.*/pull/\([0-9]*\)$#\1#p')
+  PR=$(gh pr create -R "$REPO" --base "$base" --head "$BRANCH" --title "$title" --body "$body" | sed -n 's#.*/pull/\([0-9]*\)$#\1#p') || PR=""
+  # GitHub may have created it even though the answer was an error.
+  [[ -n "$PR" ]] || PR=$(pr_for_branch "$BRANCH")
+  [[ -n "$PR" ]] || fail "The commits are on \`$BRANCH\`, but GitHub refused to open the pull request."
   notify "📬 PR #$PR opened for #$ISSUE: $title
 $(pr_url "$PR")"
 else

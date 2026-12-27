@@ -19,6 +19,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Deploys the public site, so it takes nothing another run left behind.
+    cache-mode: none
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -27,8 +29,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: site/package-lock.json
       - name: Build site (Astro)
         working-directory: site
         run: |

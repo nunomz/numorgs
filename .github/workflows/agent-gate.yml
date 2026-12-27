@@ -33,6 +33,7 @@ jobs:
     concurrency:
       group: agent-gate-${{ inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_branch }}
       cancel-in-progress: false
+      queue: max # wait, never replace the run for a newer commit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,3 +60,13 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: bash .github/agent/gate.sh
+
+      - name: Report a broken gate
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WHAT: ${{ inputs.pr || github.event.workflow_run.head_branch }}
+        run: |
+          source .github/agent/lib.sh
+          notify "💥 The merge gate broke for $WHAT, so nothing was decided. Re-run it: $(run_url)"

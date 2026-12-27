@@ -120,3 +120,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run agent-gate.yml -R "$GITHUB_REPOSITORY" -f pr="$PR"
+
+      # The scripts report what they can. This is for everything else.
+      - name: Report a broken review
+        if: failure()
+        run: |
+          source "$RUNNER_TEMP/agent/lib.sh"
+          notify "💥 The Codex review of PR #$PR broke. Comment \`/review\` on it to retry. $(run_url)"
