@@ -4,6 +4,8 @@
 #   all checks green + Codex approved + inside auto-merge scope -> squash-merge
 #   all green but outside scope / on hold                       -> ping the owner
 #   something failed, fix rounds left                           -> dispatch a Claude fix round
+#   Codex rejected it                                           -> the same, without waiting for CI
+#   a job never ran or lost its runner                          -> not a code failure: report it once and wait
 #   something failed, no rounds left                            -> ping the owner
 #
 # Free private repos have no branch protection, so this script *is* the merge
@@ -49,12 +51,20 @@ fi
 
 # The App has no Checks permission; the job's read-only GITHUB_TOKEN does.
 checks=$(GH_TOKEN="${READ_TOKEN:-$GH_TOKEN}" gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" --paginate \
-  --jq '.check_runs[] | select(.app.slug == "github-actions") | {name, status, conclusion, url: .html_url}' | jq -s .)
+  --jq '.check_runs[] | select(.app.slug == "github-actions") | {id, name, status, conclusion, url: .html_url}' | jq -s .)
 # The pipeline's own jobs are not results (the Codex verdict is a commit status).
 checks=$(jq '[.[] | select(.name != "gate" and .name != "codex-review")]' <<<"$checks")
 
+review=$(gh api "repos/$REPO/commits/$sha/statuses" --jq '[.[] | select(.context == "agent/codex-review")][0] // empty')
+review_state=""
+[[ -n "$review" ]] && review_state=$(jq -r '.state // empty' <<<"$review")
+# A rejection already decides the outcome: the checks still to come (Unity builds
+# wait for the night) cannot change it.
+rejected=""
+if [[ "$review_state" == failure ]]; then rejected=1; fi
+
 pending=$(jq -r '[.[] | select(.status != "completed")] | length' <<<"$checks")
-if [[ "$pending" -gt 0 ]]; then
+if [[ "$pending" -gt 0 && -z "$rejected" ]]; then
   echo "$pending check(s) still running; waiting."; exit 0
 fi
 
@@ -63,15 +73,23 @@ while IFS= read -r req; do
   [[ -z "$req" ]] && continue
   jq -e --arg n "$req" 'any(.[]; .name == $n)' <<<"$checks" >/dev/null || missing+=("$req")
 done < <(cfg '.required_checks[]')
-if [[ ${#missing[@]} -gt 0 ]]; then
+if [[ ${#missing[@]} -gt 0 && -z "$rejected" ]]; then
   echo "Required check(s) not reported yet: ${missing[*]}; waiting."; exit 0
 fi
 
-failed=$(jq -r '.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | "- ❌ [\(.name)](\(.url)): \(.conclusion)"' <<<"$checks")
+# Jobs that never ran or lost their runner say nothing about the code.
+infra=$(jq '[.[] | select(.conclusion == "cancelled" or .conclusion == "startup_failure" or .conclusion == "stale")]' <<<"$checks")
+while IFS= read -r id; do
+  [[ -z "$id" ]] && continue
+  notes=$(GH_TOKEN="${READ_TOKEN:-$GH_TOKEN}" gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message') || notes=""
+  if grep -qiE 'lost communication|job was not started|was not acquired|received a shutdown signal' <<<"$notes"; then
+    infra=$(jq --argjson id "$id" --argjson all "$checks" '. + [$all[] | select(.id == $id)]' <<<"$infra")
+  fi
+done < <(jq -r '.[] | select(.conclusion == "failure") | .id' <<<"$checks")
+checks=$(jq --argjson infra "$infra" '. - $infra' <<<"$checks")
 
-review=$(gh api "repos/$REPO/commits/$sha/statuses" --jq '[.[] | select(.context == "agent/codex-review")][0] // empty')
-review_state=""
-[[ -n "$review" ]] && review_state=$(jq -r '.state // empty' <<<"$review")
+failed=$(jq -r '.[] | select(.status == "completed" and .conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | "- ❌ [\(.name)](\(.url)): \(.conclusion)"' <<<"$checks")
+
 case "$review_state" in
   "" | pending)
     echo "Codex review not finished for $sha; waiting."; exit 0 ;;
@@ -91,6 +109,24 @@ if [[ "$mergeable" == CONFLICTING ]]; then
   failed+=$'\n'"- ❌ Merge conflict with \`$(cfg .base_branch)\`: merge the base branch into this branch and resolve the conflicts (no force-push, no rebase)"
 fi
 failed=$(sed '/^$/d' <<<"$failed")
+
+# --- a job did not really run: wait for its re-run -------------------------------
+
+if [[ -z "$failed" && "$infra" != "[]" ]]; then
+  infra_marker="<!-- agent-gate-infra:$sha -->"
+  if grep -qF "$infra_marker" <<<"$comments"; then
+    echo "Still waiting for a re-run of jobs that did not run."; exit 0
+  fi
+  names=$(jq -r '.[] | "- [\(.name)](\(.url)): \(.conclusion)"' <<<"$infra")
+  comment "$PR" "$infra_marker
+🤖 **These jobs did not run to the end, and it was not because of the code.** No fix round was used. I decide once they have been re-run:
+
+$names"
+  notify "⚠️ PR #$PR: jobs were cancelled or lost their runner, waiting for a re-run:
+$names
+$(pr_url "$PR")"
+  exit 0
+fi
 
 # --- something failed: fix round or hand off -----------------------------------
 

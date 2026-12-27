@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# agent-run, after Claude: the only place that writes to GitHub on Claude's
-# behalf. Claude itself runs with a read-only token and never pushes.
+# agent-run, job "publish": the only place that writes to GitHub on Claude's
+# behalf. Claude runs in the separate implement job with a read-only token.
 #
 # Env: ISSUE, PR (may be empty), MODE, BRANCH, START_SHA, CLAUDE_CONCLUSION,
-#      STRUCTURED (Claude's JSON result), GH_TOKEN (GitHub App token)
+#      STRUCTURED (Claude's JSON result), RESULT_DIR (the implement job's
+#      packaged result), GH_TOKEN (GitHub App token)
 #      + lib.sh requirements.
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -63,21 +64,38 @@ esac
 
 # --- outcome: done -----------------------------------------------------------
 
-current=$(git rev-parse --abbrev-ref HEAD)
-[[ "$current" == "$BRANCH" ]] || fail "Claude left the repository on branch '$current' instead of '$BRANCH'."
+# This job runs on a fresh runner from a checkout of the base branch. Claude's
+# commits arrive as a git bundle (data, never executed) from the implement job.
+# They are fetched into a private ref and pushed from there; the working tree is
+# never switched to them, so no file Claude wrote is ever on disk here.
 
-# Commit anything Claude left uncommitted.
-git add -A
-if ! git diff --cached --quiet; then
-  git commit -q -m "chore(agent): uncommitted changes from agent run" -m "Refs #$ISSUE"
+if [[ -f "$RESULT_DIR/wrong-branch" ]]; then
+  fail "Claude left the repository on branch '$(head -c 200 "$RESULT_DIR/wrong-branch")' instead of '$BRANCH'."
 fi
-
-if [[ "$(git rev-parse HEAD)" == "$START_SHA" ]]; then
+if [[ ! -s "$RESULT_DIR/result.bundle" ]]; then
   fail "Claude reported done but produced no commits.
 
 $summary"
 fi
-if [[ -z "$PR" ]] && git diff --quiet "origin/$base" HEAD; then
+
+git() { command git -c core.hooksPath=/dev/null "$@"; }
+
+# The bundle's prerequisite is START_SHA: on an existing PR that is the branch head.
+[[ -n "$PR" ]] && git_fetch "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+git cat-file -e "$START_SHA^{commit}" 2>/dev/null \
+  || fail "The starting commit $START_SHA is no longer available."
+git fetch -q --no-tags "$RESULT_DIR/result.bundle" "+refs/heads/$BRANCH:refs/agent/result" \
+  || fail "Claude's commits could not be read from the run's result bundle."
+result=$(git rev-parse refs/agent/result)
+git merge-base --is-ancestor "$START_SHA" "$result" \
+  || fail "Claude's commits do not build on $START_SHA (history was rewritten)."
+
+if [[ "$result" == "$START_SHA" ]]; then
+  fail "Claude reported done but produced no commits.
+
+$summary"
+fi
+if [[ -z "$PR" ]] && git diff --quiet "origin/$base" "$result"; then
   fail "Claude's commits leave the branch identical to $base.
 
 $summary"
@@ -85,11 +103,11 @@ fi
 
 remote="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
 if [[ -n "$PR" ]]; then
-  git push -q "$remote" "HEAD:refs/heads/$BRANCH" \
-    || fail "Pushing to $BRANCH failed (Claude may have rewritten history, or touched .github/workflows, which the agent app cannot push)."
+  git push -q "$remote" "$result:refs/heads/$BRANCH" \
+    || fail "Pushing to $BRANCH failed (the branch moved during the run, or Claude touched .github/workflows, which the agent app cannot push)."
 else
   # A fresh branch replaces any leftover branch of the same name without an open PR.
-  git push -q --force "$remote" "HEAD:refs/heads/$BRANCH" \
+  git push -q --force "$remote" "$result:refs/heads/$BRANCH" \
     || fail "Pushing $BRANCH failed (the agent app cannot push changes to .github/workflows)."
 fi
 

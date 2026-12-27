@@ -36,6 +36,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Always the default branch's scripts: on PR events the default ref
+          # would be the PR's merge commit, which the agent controls.
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/agent
           persist-credentials: false
 

@@ -36,7 +36,10 @@ delim="EOF_$(openssl rand -hex 16)"
   echo "claude_args<<$delim"
   echo "--model $model"
   echo "--max-turns $max_turns"
-  echo "--allowedTools Bash,Read,Edit,MultiEdit,Write,Glob,Grep,LS,TodoWrite,Task,WebFetch,WebSearch"
+  # No WebFetch/WebSearch: web pages are an injection channel and the task
+  # does not need them. Bash stays broad on purpose: npm scripts are arbitrary
+  # code anyway, so the isolation comes from the job split, not from this list.
+  echo "--allowedTools Bash,Read,Edit,MultiEdit,Write,Glob,Grep,LS,TodoWrite,Task"
   # Belt and braces: Claude's token is read-only anyway.
   echo "--disallowedTools \"Bash(git push:*)\" \"Bash(gh pr merge:*)\" \"Bash(gh pr create:*)\""
   echo "--json-schema '$schema'"

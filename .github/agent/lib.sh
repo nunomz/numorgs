@@ -12,6 +12,27 @@ REPO="${GITHUB_REPOSITORY:?}"
 REPO_NAME="${REPO#*/}"
 SERVER_URL="${GITHUB_SERVER_URL:-https://github.com}"
 
+# Every gh call goes through here: GitHub sometimes answers with a passing error,
+# and one of those once lost an issue. Only those are retried, never a refusal.
+# Commands that read a file from standard input must not depend on this retry.
+gh() {
+  local try rc out err
+  err=$(mktemp)
+  for try in 1 2 3; do
+    rc=0
+    out=$(command gh "$@" 2>"$err") || rc=$?
+    if [[ $rc -eq 0 || $try -eq 3 ]] ||
+      ! grep -qiE 'HTTP 5[0-9][0-9]|timeout|timed out|connection (reset|refused)|error connecting|unexpected EOF|TLS handshake' "$err"; then
+      break
+    fi
+    echo "gh failed (try $try), retrying: $(head -c 200 "$err")" >&2
+    sleep $((try * 5))
+  done
+  cat "$err" >&2; rm -f "$err"
+  [[ -z "$out" ]] || printf '%s\n' "$out"
+  return "$rc"
+}
+
 cfg() { jq -r "$1" "$CONFIG"; }
 
 issue_url() { echo "$SERVER_URL/$REPO/issues/$1"; }
