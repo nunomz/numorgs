@@ -271,8 +271,7 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
   .game-page .hero { justify-content: flex-start; gap: 18px; padding: 22px; }
   .game-page .hero-copy { display: flex; flex: none; gap: 14px; width: 100%; }
   .game-page .hero .wordmark { order: 0; font-size: clamp(44px, min(12vw, 7svh), 76px); }
-  .game-page .tagline, .game-page .hero-actions { order: 0; }
-  .game-page .hero-actions { gap: 8px; }
+  .game-page .tagline { order: 0; }
   .game-page .stores { flex-wrap: nowrap; gap: 8px; }
   .game-page .store { height: 48px; padding-inline: 10px; gap: 8px; }
   .game-page .store svg { width: 22px; height: 22px; }
@@ -282,7 +281,6 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
   .game-page .game-panel { gap: 16px; padding: 16px 0 0; border-inline-start: 0; border-top: 1px solid color-mix(in srgb, var(--game-ink) 16%, transparent); }
   /* Let the selected content fill the phone screen; closing restores the artwork and store badges. */
   .game-page .has-panel .wordmark, .game-page .has-panel .tagline, .game-page .has-panel .stores { display: none; }
-  .game-page .has-panel .game-navigation { margin-top: 0; }
 }
 
 @media (max-width: 360px) and (orientation: portrait) {
@@ -299,7 +297,7 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
 }
 
 /* Keep a two-column composition on short landscape screens. */
-@media (max-height: 600px) and (min-aspect-ratio: 1/1) {
+@media (max-height: 600px) and (orientation: landscape) {
   .game-page { --header-h: 56px; height: auto; min-height: 100svh; }
   .game-page main { min-height: auto; }
   .game-page .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); min-height: min-content; padding: 16px 24px; gap: 24px; }
@@ -315,6 +313,23 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
   .game-page .game-navigation { gap: 6px; margin-top: 4px; }
   .game-page .game-navigation button { padding-inline: 12px; font-size: 14px; }
   .game-page .game-panel { padding: 0 0 0 18px; gap: 14px; }
+}
+
+@media (max-width: 860px) and (min-height: 601px), (max-width: 600px) and (orientation: portrait), (max-width: 960px) and (max-height: 600px) and (orientation: landscape) {
+  .game-page .hero-actions { display: contents; }
+  .game-page .game-navigation {
+    order: -1;
+    align-self: stretch;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    justify-content: safe center;
+    margin-top: 0;
+    padding: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .game-page .game-navigation button { flex: none; white-space: nowrap; }
 }
 
 /* ---------- tiles below the hero ---------- */
