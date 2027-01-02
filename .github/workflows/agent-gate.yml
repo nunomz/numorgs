@@ -8,7 +8,7 @@ name: agent-gate
 
 on:
   workflow_run:
-    workflows: ["Deploy to GitHub Pages"]
+    workflows: ["Deploy to Cloudflare"]
     types: [completed]
   workflow_dispatch:
     inputs:

@@ -10,5 +10,8 @@
   "dependencies": {
     "@fontsource-variable/noto-sans": "^5.3.0",
     "astro": "^7.4.13"
+  },
+  "devDependencies": {
+    "cf": "^1.4.0"
   }
 }

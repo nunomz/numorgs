@@ -15,7 +15,7 @@ This website doesn't use cookies, analytics or trackers, and it doesn't ask you 
 
 ## Hosting
 
-The site is hosted on GitHub Pages. Like most web hosts, GitHub may log technical information such as your IP address when you visit, to keep the service secure and running. See [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) for details.
+The site is hosted on Cloudflare. Like most web hosts, Cloudflare may log technical information such as your IP address when you visit, to keep the service secure and running. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/) for details.
 
 ## Your browser
 

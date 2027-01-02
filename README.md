@@ -1,9 +1,9 @@
-# numor
+# numor.gs
 
 The numor.gs website and brand kit.
 
 - `brand/`: logos, icons and favicons.
-- `site/`: the website, an [Astro](https://astro.build) static site. Every push to `main` that touches `site/` builds it and deploys it to GitHub Pages (`.github/workflows/pages.yml`).
+- `site/`: the website, an [Astro](https://astro.build) static site. It is live at <https://numor.gs>.
 
 ## Run the site locally
 
@@ -16,6 +16,19 @@ npm run preview    # serve the production build
 ```
 
 The numor.gs intro plays on the first home-page visit of a browser tab. Open a new tab to see it again.
+
+## Deploy to numor.gs
+
+Every push to `main` that touches `site/` builds the site and deploys it to Cloudflare Workers (`.github/workflows/deploy.yml`). It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as secrets of the `production` environment, which only `main` can use. `site/cloudflare.config.ts` binds `numor.gs` to the `numor-gs-site` Worker.
+
+To deploy by hand, sign in once to the Cloudflare account that owns `numor.gs` (`npx cf auth create numor`, then `npx cf auth activate numor` in `site/`), then:
+
+```bash
+cd site
+npm ci
+npm run build
+npx cf deploy ./dist
+```
 
 ## Where things live
 
