@@ -40,9 +40,13 @@ jobs:
     concurrency:
       group: agent-router-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
+      queue: max # wait, never lose a waiting event
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Always the default branch's scripts: on PR events the default ref
+          # would be the PR's merge commit, which the agent controls.
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/agent
           persist-credentials: false
       - name: Route
@@ -53,3 +57,13 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: bash .github/agent/route.sh
+
+      - name: Report a lost event
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          URL: ${{ github.event.issue.html_url || github.event.pull_request.html_url }}
+        run: |
+          source .github/agent/lib.sh
+          notify "💥 I could not start work on $URL. Remove and re-add the \`agent\` label, or repeat your comment. $(run_url)"

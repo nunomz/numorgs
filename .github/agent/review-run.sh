@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # agent-review, step 1: run Codex on the checked-out PR head. No write token is
-# present in this step; Codex runs in its read-only sandbox.
+# present in this step. Codex may read the PR and the context below, and nothing else:
+# text in a PR could talk it into copying its own login into the review.
 #
 # Env: PR, CODEX_AUTH_JSON (ChatGPT-managed auth.json), GH_TOKEN (read-only
 #      GITHUB_TOKEN, used only to fetch context) + lib.sh requirements.
@@ -14,10 +15,24 @@ ctx="$RUNNER_TEMP/review-context"
 mkdir -p "$CODEX_HOME" "$ctx"
 chmod 700 "$CODEX_HOME"
 
+# The sandbox starts Codex's own program again, so it must be able to read that.
+codex_dir="$(npm root -g)/@openai"
+
 cat >"$CODEX_HOME/config.toml" <<EOF
 cli_auth_credentials_store = "file"
 model = "$(cfg .review.model)"
 model_reasoning_effort = "$(cfg .review.effort)"
+approval_policy = "never"
+default_permissions = "review"
+
+[permissions.review.filesystem]
+":minimal" = "read"
+":workspace_roots" = "read"
+"$ctx" = "read"
+"$codex_dir" = "read"
+
+[permissions.review.network]
+enabled = false
 EOF
 
 if [[ -z "${CODEX_AUTH_JSON:-}" ]]; then
@@ -44,7 +59,7 @@ notes=$(cfg '.review.notes // empty')
 
 set +e
 env -u GH_TOKEN -u GITHUB_TOKEN -u CODEX_AUTH_JSON \
-  codex exec --sandbox read-only --ephemeral --color never \
+  codex exec --ephemeral --color never \
     --output-schema "$AGENT_DIR/review-schema.json" \
     -o "$RUNNER_TEMP/review.json" - <"$ctx/prompt.md"
 rc=$?

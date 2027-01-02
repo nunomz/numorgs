@@ -15,8 +15,13 @@ auth="$RUNNER_TEMP/codex-home/auth.json"
 if [[ -s "$auth" && -s "$RUNNER_TEMP/auth.sha256" ]]; then
   if [[ "$(sha256sum "$auth" | cut -d' ' -f1)" != "$(cat "$RUNNER_TEMP/auth.sha256")" ]]; then
     for r in $(GH_TOKEN="$SYNC_TOKEN" gh api /installation/repositories --paginate --jq '.repositories[].full_name'); do
-      GH_TOKEN="$SYNC_TOKEN" gh secret set CODEX_AUTH_JSON -R "$r" <"$auth" \
-        && echo "Stored refreshed Codex auth in $r." \
+      # Not lib.sh's gh: each try has to open the file again, or it stores nothing.
+      stored=""
+      for try in 1 2 3; do
+        if GH_TOKEN="$SYNC_TOKEN" command gh secret set CODEX_AUTH_JSON -R "$r" <"$auth"; then stored=1; break; fi
+        sleep $((try * 5))
+      done
+      [[ -n "$stored" ]] && echo "Stored refreshed Codex auth in $r." \
         || echo "::warning::Could not store refreshed Codex auth in $r."
     done
   fi
@@ -29,9 +34,9 @@ status() { # state description
 
 # 2. Publish.
 if [[ "${OK:-false}" != true ]]; then
-  status error "Codex review did not run"
   notify "⚠️ Codex review failed to run on PR #$PR. If this repeats, the Codex login secret needs re-seeding.
 $(run_url)"
+  [[ -z "${SHA:-}" ]] || status error "Codex review did not run"
   exit 0
 fi
 

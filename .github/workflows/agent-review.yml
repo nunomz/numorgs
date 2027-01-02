@@ -32,6 +32,7 @@ jobs:
     concurrency:
       group: codex-auth
       cancel-in-progress: false
+      queue: max # wait, never replace a waiting review
     defaults:
       run:
         shell: bash
@@ -40,12 +41,25 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
+      # The scripts that run with secrets come from the default branch. On a
+      # pull_request event the default checkout is the PR's merge commit, which
+      # the PR author (the agent) controls.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: .agent-base
+          sparse-checkout: .github/agent
           persist-credentials: false
 
       - name: Snapshot pipeline scripts
-        run: cp -r .github/agent "$RUNNER_TEMP/agent"
+        run: |
+          cp -r .agent-base/.github/agent "$RUNNER_TEMP/agent"
+          rm -rf .agent-base
+
+      # Installed before any PR file is on disk, so a PR cannot plant an .npmrc.
+      - name: Install Codex
+        working-directory: ${{ runner.temp }}
+        run: npm install -g @openai/codex@0.169.0
 
       - name: Resolve PR head
         id: pr
@@ -61,9 +75,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install Codex
-        run: npm install -g @openai/codex@0.169.0
-
+      # From here the workspace holds the PR's files. They are read (by Codex,
+      # in its read-only sandbox) but never executed: every script below runs
+      # from the snapshot taken above.
       - name: Codex review
         id: codex
         env:
@@ -106,3 +120,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run agent-gate.yml -R "$GITHUB_REPOSITORY" -f pr="$PR"
+
+      # The scripts report what they can. This is for everything else.
+      - name: Report a broken review
+        if: failure()
+        run: |
+          source "$RUNNER_TEMP/agent/lib.sh"
+          notify "💥 The Codex review of PR #$PR broke. Comment \`/review\` on it to retry. $(run_url)"

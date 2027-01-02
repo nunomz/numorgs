@@ -21,10 +21,18 @@ issue + label "agent"  ──► agent-router ──► agent-run (Claude)
 ## Safety model
 
 - Only the repository owner can trigger anything (`agent-router` checks the sender).
-- Claude runs with the job's **read-only** `GITHUB_TOKEN` and a checkout without push
-  credentials. Codex runs in its read-only sandbox, with no GitHub token in its environment.
+- Claude runs in `agent-run`'s **implement** job with a **read-only** `GITHUB_TOKEN`, a
+  checkout without push credentials and no other secret than its own OAuth token, which
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` hides from its Bash commands. It has no web tools.
+  Everything that job produces is untrusted: its commits leave it only as a git bundle.
+- The **publish** job runs on a fresh runner from the base branch, fetches the bundle into a
+  private ref (never checked out or executed), checks it builds on the starting commit, and
+  only then mints the App token and pushes.
+- Codex runs in its read-only sandbox, with no GitHub token in its environment.
+- Every workflow that holds a secret runs the scripts in this folder from the **default
+  branch**, never from an agent branch or PR merge commit.
 - Every write (push, PR, comments, labels, statuses, merge) is done by the scripts in this
-  folder using the **agent GitHub App** token. That token is minted after the model has exited.
+  folder using the **agent GitHub App** token, minted after the model has exited.
 - The App has no `workflows` permission, so agent branches cannot change `.github/workflows/`.
 - This repo is private on GitHub Free, which has no branch protection. `gate.sh` is the merge
   policy: required checks green, Codex `agent/codex-review` status `success`, and the diff
