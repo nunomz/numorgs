@@ -1,0 +1,239 @@
+---
+// The game page. Each button has its own address, which opens this page with that panel showing:
+// /<game>/ shows the artwork, /<game>/privacy/ the privacy policy, and so on.
+// /support/, /privacy/ and /terms/ are in the store listings and in the game's settings: never rename them.
+import Base from '../../layouts/Base.astro';
+import GameHero from '../../components/GameHero.astro';
+import DraftNote from '../../components/DraftNote.astro';
+import Faq from '../../components/Faq.astro';
+import { getEntry, render } from 'astro:content';
+import { gameUrl, getGames, type Game } from '../../lib/games';
+import { site } from '../../site';
+
+interface Panel { id: string; label: string; title: string; pageTitle: string; description?: string }
+
+export async function getStaticPaths() {
+  const games = await getGames();
+  return (await Promise.all(games.map(async (game) => {
+    const { name, description, screenshots, faq } = game.data;
+    const panels: Panel[] = [
+      { id: 'about', label: 'About', title: 'About the game', pageTitle: `About ${name}`, description },
+      ...(screenshots.length ? [{ id: 'screenshots', label: 'Screenshots', title: 'Screenshots', pageTitle: `${name} screenshots`, description }] : []),
+      ...(faq.length ? [{ id: 'faq', label: 'FAQ', title: 'Questions', pageTitle: `${name} questions`, description: `Common questions about ${name}.` }] : []),
+      { id: 'support', label: 'Support', title: 'Support', pageTitle: `${name} support`, description: `Get help with ${name}.` },
+      ...(await getEntry('game-privacy', game.id) ? [{ id: 'privacy', label: 'Privacy', title: 'Privacy policy', pageTitle: `${name} privacy policy`, description: `What ${name} does with your data.` }] : []),
+      ...(await getEntry('game-terms', game.id) ? [{ id: 'terms', label: 'Terms', title: 'Terms of use', pageTitle: `${name} terms of use`, description: `The terms for playing ${name}.` }] : []),
+    ];
+    return [undefined, ...panels].map((open) => ({ params: { game: game.id, panel: open?.id }, props: { game, panels, open } }));
+  }))).flat();
+}
+
+const { game, panels, open } = Astro.props as { game: Game; panels: Panel[]; open?: Panel };
+const { Content } = await render(game);
+const { name, description, screenshots, hero, facts, faq, draft } = game.data;
+const help = await getEntry('game-support', game.id);
+const HelpContent = help ? (await render(help)).Content : undefined;
+const supportMail = `mailto:${site.email}?subject=${encodeURIComponent(`${name} support`)}`;
+const policy = await getEntry('game-privacy', game.id);
+const PrivacyContent = policy ? (await render(policy)).Content : undefined;
+const terms = await getEntry('game-terms', game.id);
+const TermsContent = terms ? (await render(terms)).Content : undefined;
+const home = gameUrl(game);
+const tabTitle = (title: string) => `${title} · ${site.name}`;
+---
+<Base title={open?.pageTitle ?? name} description={open?.description ?? description} image={hero.image} bodyClass="game-page" compactFooter>
+  <GameHero game={game} panelOpen={!!open}>
+    <nav slot="navigation" class="game-navigation" aria-label="Explore the game">
+      <a class="pill-link home-link" href={home} data-game-link data-title={tabTitle(name)} aria-label="Home" aria-current={open ? undefined : 'page'}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" /></svg>
+      </a>
+      {panels.map(({ id, label, pageTitle }) => (
+        <a class="pill-link" href={`${home}${id}/`} data-game-link={id} data-title={tabTitle(pageTitle)} aria-current={open?.id === id ? 'page' : undefined}>{label}</a>
+      ))}
+    </nav>
+
+    {panels.map(({ id, title }) => (
+      <section slot="panels" class="game-panel" id={`game-${id}`} data-game-panel={id} aria-labelledby={`${id}-title`} hidden={open?.id !== id} inert={open?.id !== id}>
+        <div class="game-panel-heading">
+          <h2 class="tile-title" id={`${id}-title`}>{title}</h2>
+        </div>
+
+        {id === 'about' && (
+          <div class="game-panel-body" tabindex="0" aria-labelledby={`${id}-title`}>
+            {draft && <DraftNote />}
+            <div class="prose"><Content /></div>
+            {facts.length > 0 && (
+              <dl class="facts">
+                {facts.map((f) => <div><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
+              </dl>
+            )}
+          </div>
+        )}
+
+        {id === 'screenshots' && (
+          <>
+            <div class="game-panel-body screenshot-pages" data-paged-content>
+              {screenshots.map((s) => (
+                <figure class="screenshot-page" data-page>
+                  <img src={s.src} alt={s.alt} width="540" height="1200" loading="lazy">
+                </figure>
+              ))}
+            </div>
+            <div class="panel-pagination" hidden>
+              <button type="button" data-page-direction="-1" aria-label="Previous screenshot">Previous</button>
+              <span class="page-count" aria-live="polite" aria-atomic="true"></span>
+              <button type="button" data-page-direction="1" aria-label="Next screenshot">Next</button>
+            </div>
+          </>
+        )}
+
+        {id === 'faq' && (
+          <div class="game-panel-body" tabindex="0" aria-labelledby={`${id}-title`}>
+            <Faq items={faq} />
+          </div>
+        )}
+
+        {id === 'support' && (
+          <div class="game-panel-body" tabindex="0" aria-labelledby={`${id}-title`}>
+            {draft && !HelpContent && <DraftNote />}
+            <div class="prose">
+              {HelpContent ? <HelpContent /> : (
+                <>
+                  <p>Something not working, or have an idea? Email us at <a href={supportMail}>{site.email}</a>. We read every message and usually reply within a few days.</p>
+                  <p>To help us help you, please include your phone model, its operating system version (for example Android 15 or iOS 19), and the level you were on.</p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {id === 'privacy' && policy && PrivacyContent && (
+          <div class="game-panel-body" tabindex="0" aria-labelledby={`${id}-title`}>
+            {policy.data.draft && <DraftNote />}
+            {policy.data.updated && <p class="doc-meta">{name} · Last updated: {policy.data.updated}</p>}
+            <div class="prose"><PrivacyContent /></div>
+          </div>
+        )}
+
+        {id === 'terms' && terms && TermsContent && (
+          <div class="game-panel-body" tabindex="0" aria-labelledby={`${id}-title`}>
+            <p class="doc-meta">{name} · Last updated: {terms.data.updated}</p>
+            <div class="prose"><TermsContent /></div>
+          </div>
+        )}
+      </section>
+    ))}
+  </GameHero>
+</Base>
+
+<script>
+  const hero = document.querySelector<HTMLElement>('.game-page .hero');
+  if (hero) {
+    const art = hero.querySelector<HTMLElement>('[data-game-art]');
+    const links = [...hero.querySelectorAll<HTMLAnchorElement>('[data-game-link]')];
+    const panels = [...hero.querySelectorAll<HTMLElement>('[data-game-panel]')];
+    const views = art ? [art, ...panels] : panels;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let currentView = views.find((view) => !view.hidden) ?? art;
+
+    function showView(target: HTMLElement) {
+      if (currentView === target) return;
+      const previous = currentView;
+      currentView = target;
+      views.forEach((view) => {
+        view.getAnimations().forEach((animation) => animation.cancel());
+        view.hidden = view !== target && view !== previous;
+        view.inert = view !== target;
+      });
+      target.hidden = false;
+      target.inert = false;
+
+      if (reducedMotion.matches) {
+        if (previous) previous.hidden = true;
+        return;
+      }
+      if (previous) {
+        previous.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' })
+          .finished.then(() => {
+            if (currentView !== previous) previous.hidden = true;
+          }).catch(() => {});
+      }
+      target.animate(
+        [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 280, easing: 'ease-out' },
+      );
+    }
+
+    // The link to an address of this page. Undefined for every other address.
+    const linkTo = (path: string) => links.find((link) => link.pathname === path.replace(/\/?$/, '/'));
+
+    function open(link: HTMLAnchorElement) {
+      const panel = panels.find((item) => item.dataset.gamePanel === link.dataset.gameLink);
+      links.forEach((item) => item === link ? item.setAttribute('aria-current', 'page') : item.removeAttribute('aria-current'));
+      hero?.classList.toggle('has-panel', !!panel);
+      document.title = link.dataset.title ?? document.title;
+      const view = panel ?? art;
+      if (view) showView(view);
+      revealLink(link);
+    }
+
+    // On a phone the links are one row that scrolls sideways.
+    function revealLink(link: HTMLAnchorElement) {
+      const row = link.parentElement;
+      if (row) row.scrollLeft = link.offsetLeft - row.offsetLeft - (row.clientWidth - link.offsetWidth) / 2;
+    }
+
+    function go(link: HTMLAnchorElement) {
+      if (link.pathname !== location.pathname) history.pushState(null, '', link.pathname);
+      open(link);
+    }
+
+    // Also the links inside the texts, such as from the terms to the privacy policy.
+    hero.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const pressed = (event.target as Element).closest('a');
+      if (!pressed || pressed.origin !== location.origin) return;
+      const link = linkTo(pressed.pathname);
+      if (!link) return;
+      event.preventDefault();
+      // A second press on the open panel's link closes it.
+      go(pressed === link && link.hasAttribute('aria-current') ? links[0] : link);
+    });
+    window.addEventListener('popstate', () => {
+      const link = linkTo(location.pathname);
+      if (link) open(link);
+    });
+    // On the window: the focus can be on a link in a panel that has just closed.
+    window.addEventListener('keydown', (event) => {
+      const current = links.find((link) => link.hasAttribute('aria-current'));
+      if (event.key !== 'Escape' || !current || current === links[0]) return;
+      event.preventDefault();
+      go(links[0]);
+      current.focus({ preventScroll: true });
+    });
+    const first = linkTo(location.pathname);
+    if (first) revealLink(first);
+
+    const screenshots = hero.querySelector<HTMLElement>('[data-game-panel="screenshots"]');
+    if (screenshots) {
+      const pages = [...screenshots.querySelectorAll<HTMLElement>('[data-page]')];
+      const pagination = screenshots.querySelector<HTMLElement>('.panel-pagination');
+      const previous = screenshots.querySelector<HTMLButtonElement>('[data-page-direction="-1"]');
+      const next = screenshots.querySelector<HTMLButtonElement>('[data-page-direction="1"]');
+      const count = screenshots.querySelector<HTMLElement>('.page-count');
+      if (pages.length && pagination && previous && next && count) {
+        let current = 0;
+        const update = () => {
+          pages.forEach((page, index) => { page.hidden = index !== current; });
+          previous.disabled = current === 0;
+          next.disabled = current === pages.length - 1;
+          count.textContent = `${current + 1} / ${pages.length}`;
+          pagination.hidden = pages.length < 2;
+        };
+        previous.addEventListener('click', () => { current = Math.max(0, current - 1); update(); });
+        next.addEventListener('click', () => { current = Math.min(pages.length - 1, current + 1); update(); });
+        update();
+      }
+    }
+  }
+</script>

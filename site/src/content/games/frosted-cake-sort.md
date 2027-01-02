@@ -47,8 +47,18 @@ faq:
     a: Finish a level in the smallest possible number of moves without using any help. You can replay any level you've finished to try again.
   - q: What are the glass cloches, plates and "?" layers?
     a: They appear in later packs. A cloche keeps a stand covered until you finish the number of cakes shown on it. A plate holds a single layer and can only be used once. A "?" layer hides its flavour until it reaches the top of its stand.
-  - q: Is my progress saved?
-    a: Yes, automatically, on your device. Progress isn't synced between devices, and uninstalling the game deletes it.
+  - q: I have a new phone. Where is my progress?
+    a: Progress is saved on your phone. If backup was on, Android can bring it back when you set up the new phone with the same Google account. We have no copy.
+  - q: I can't tell some cakes apart.
+    a: Turn on Colorblind mode in Settings. Every flavour then gets its own icing symbol.
+  - q: I don't feel any haptics.
+    a: Check that Haptics is on in Settings. The game also follows your phone's own touch feedback setting, so that one has to be on too.
+  - q: Why is there no music while I listen to something else?
+    a: The game keeps its music off when another app is already playing. To hear it anyway, turn Music off and on again in Settings.
+  - q: How do I delete my data?
+    a: Clear the game's data in your phone's settings, or uninstall the game. We have no data about you unless you wrote to us.
+  - q: I found a security problem.
+    a: Thank you. Write to us with "Security" in the subject, and we look at it first.
   - q: Do I need an internet connection?
     a: No. Frosted Cake Sort is designed to be played offline.
   - q: When is it coming out?
