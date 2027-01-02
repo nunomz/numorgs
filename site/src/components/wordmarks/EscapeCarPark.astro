@@ -1,0 +1,47 @@
+---
+// The game's title-screen logo: Changa One Italic, tilted, in red with a white rim and a thick black edge, and whoosh lines.
+// Measures are those of RaceDayLogo in the game, with 100 units to the em. All of a layer is drawn before the next one,
+// so that the black of one line never covers the letters of the other.
+interface Props { as?: 'h1' | 'h2' | 'h3'; id?: string }
+const { as: Tag = 'h1', id } = Astro.props;
+const lines = [
+  { text: 'Escape', x: 43.6, y: -94, size: 64, fill: 'url(#ecp-red-1)' },
+  { text: 'Car Park', x: 0, y: 0, size: 100, fill: 'url(#ecp-red-2)' },
+];
+---
+<Tag class="wordmark" id={id} aria-label="Escape Car Park">
+  <svg viewBox="-50 -166 452 200" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="ecp-red-1" gradientUnits="userSpaceOnUse" x1="0" y1="-142" x2="0" y2="-88">
+        <stop offset="0" stop-color="#FF4552" /><stop offset="1" stop-color="#E22230" />
+      </linearGradient>
+      <linearGradient id="ecp-red-2" gradientUnits="userSpaceOnUse" x1="0" y1="-75" x2="0" y2="6">
+        <stop offset="0" stop-color="#FF4552" /><stop offset="1" stop-color="#E22230" />
+      </linearGradient>
+    </defs>
+    <g transform="rotate(-5)">
+      <path class="whoosh" d="M-22-41H20M-38-25H20M-12-8.5H20" />
+      <g class="edge dropped">{lines.map((l) => <text x={l.x} y={l.y + 7} font-size={l.size}>{l.text}</text>)}</g>
+      <g class="edge">{lines.map((l) => <text x={l.x} y={l.y} font-size={l.size}>{l.text}</text>)}</g>
+      <g class="rim">{lines.map((l) => <text x={l.x} y={l.y} font-size={l.size}>{l.text}</text>)}</g>
+      <g>{lines.map((l) => <text x={l.x} y={l.y} font-size={l.size} fill={l.fill}>{l.text}</text>)}</g>
+    </g>
+  </svg>
+</Tag>
+
+<style>
+  @font-face {
+    font-family: "Changa One";
+    src: url("/assets/games/escape-car-park/ChangaOne-Italic.woff2") format("woff2");
+    font-style: italic;
+    font-display: swap;
+  }
+  .wordmark { margin: 0; line-height: 0; max-width: 100%; }
+  svg { width: 4.52em; max-width: 100%; height: auto; overflow: visible; }
+  text { font-family: "Changa One", system-ui, sans-serif; font-style: italic; font-weight: 400; }
+  .edge, .rim { stroke-linejoin: round; }
+  .edge { fill: #1B1D24; stroke: #1B1D24; stroke-width: 29; }
+  .edge.dropped { stroke-width: 32; }
+  .rim { fill: #fff; stroke: #fff; stroke-width: 13; }
+  .whoosh { fill: none; stroke: #1B1D24; stroke-width: 8.5; stroke-linecap: round; }
+</style>
