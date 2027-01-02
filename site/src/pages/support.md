@@ -20,5 +20,6 @@ faq:
 Need a hand? First, check the help page for your game:
 
 - [Frosted Cake Sort help](/frosted-cake-sort/support/)
+- [Escape Car Park help](/escape-car-park/support/)
 
 Can't find your answer? Email us at [hello@numor.gs](mailto:hello@numor.gs). We read every message and usually reply within a few days.

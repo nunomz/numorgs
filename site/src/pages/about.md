@@ -16,7 +16,7 @@ numor.gs is a small independent game studio. We make cosy, pick-up-and-play game
 
 ## Our games
 
-Our first game is [Frosted Cake Sort](/frosted-cake-sort/), a calm sorting puzzle about stacking cake layers into perfect cakes. More games are in the works.
+Our first game is [Frosted Cake Sort](/frosted-cake-sort/), a calm sorting puzzle about stacking cake layers into perfect cakes. Next comes [Escape Car Park](/escape-car-park/), a sliding puzzle about getting your car out of a very full car park. More games are in the works.
 
 ## Get in touch
 
