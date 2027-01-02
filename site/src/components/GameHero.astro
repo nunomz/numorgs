@@ -3,12 +3,12 @@ import { type Game, themeStyle } from '../lib/games';
 import Wordmark from './Wordmark.astro';
 import StoreBadges from './StoreBadges.astro';
 
-interface Props { game: Game }
-const { game } = Astro.props;
+interface Props { game: Game; panelOpen?: boolean }   // panelOpen: a panel shows instead of the artwork
+const { game, panelOpen = false } = Astro.props;
 const { hero, tagline } = game.data;
 const titleId = `${game.id}-title`;
 ---
-<section class="hero" style={themeStyle(game)} aria-labelledby={titleId}>
+<section class:list={['hero', { 'has-panel': panelOpen }]} style={themeStyle(game)} aria-labelledby={titleId}>
   <div class="bokeh" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
   <div class="hero-copy">
@@ -20,7 +20,7 @@ const titleId = `${game.id}-title`;
   </div>
 
   <div class="hero-display">
-    <div class:list={['hero-art', { bobbing: hero.bob }]} data-game-art>
+    <div class:list={['hero-art', { bobbing: hero.bob }]} data-game-art hidden={panelOpen} inert={panelOpen}>
       <div class="art-stage">
         <div class="art-shadow" aria-hidden="true"></div>
         <div class="art-bob">

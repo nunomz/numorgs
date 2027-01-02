@@ -8,7 +8,7 @@
     "max_changed_files": 10,
     "blocked_paths": [
       "^\\.github/",
-      "^site/cloudflare\\.config\\.ts$",
+      "^site/[^/]+$",
       "^brand/"
     ]
   },

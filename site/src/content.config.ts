@@ -44,4 +44,17 @@ const gamePrivacy = defineCollection({
   }),
 });
 
-export const collections = { games, 'game-privacy': gamePrivacy };
+/** Terms per game: src/content/game-terms/<slug>.md → numor.gs/<slug>/terms/ */
+const gameTerms = defineCollection({
+  loader: glob({ base: './src/content/game-terms', pattern: '*.md' }),
+  schema: z.object({
+    updated: z.string(),
+  }),
+});
+
+/** Help per game: src/content/game-support/<slug>.md → numor.gs/<slug>/support/. A game without one gets a general text. */
+const gameSupport = defineCollection({
+  loader: glob({ base: './src/content/game-support', pattern: '*.md' }),
+});
+
+export const collections = { games, 'game-privacy': gamePrivacy, 'game-terms': gameTerms, 'game-support': gameSupport };

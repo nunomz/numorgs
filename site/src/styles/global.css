@@ -227,10 +227,12 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
 .hero-display .hero-art { width: 100%; height: 100%; }
 .hero-display .art-stage { width: min(100cqw, 90cqh, 590px); }
 .game-page [hidden] { display: none; }
-.game-navigation { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.game-navigation button { border: 0; cursor: pointer; padding-inline: 16px; transition: transform .15s ease; }
+.game-navigation { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.game-navigation a { padding-inline: 14px; transition: transform .15s ease; }
 .game-page .game-navigation .home-link { width: 44px; padding: 0; justify-content: center; flex: none; }
-.game-navigation button[aria-expanded="true"], .game-navigation button[aria-pressed="true"] { background: var(--game-ink); color: var(--game-surface); }
+.game-navigation a[aria-current] { background: var(--game-ink); color: var(--game-surface); }
+/* Where the links do not fit in one row: two even rows, not one link alone. */
+@media (min-width: 861px) and (max-width: 1439px) and (min-height: 601px) { .game-navigation { max-width: 360px; } }
 .hero-display > .hero-art, .game-panel { position: absolute; inset: 0; }
 .game-panel {
   display: flex; flex-direction: column; gap: 20px;
@@ -292,7 +294,7 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
   .game-page .store svg { width: 20px; height: 20px; }
   .game-page .store small { font-size: 9px; }
   .game-page .game-navigation { gap: 6px; }
-  .game-page .game-navigation button { padding-inline: 12px; font-size: 14px; }
+  .game-page .game-navigation a { padding-inline: 12px; font-size: 14px; }
   .game-page .game-panel { padding: 12px 0 0; gap: 14px; }
 }
 
@@ -311,7 +313,7 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
   .game-page .store svg { width: 20px; height: 20px; }
   .game-page .hero-actions { gap: 8px; }
   .game-page .game-navigation { gap: 6px; margin-top: 4px; }
-  .game-page .game-navigation button { padding-inline: 12px; font-size: 14px; }
+  .game-page .game-navigation a { padding-inline: 12px; font-size: 14px; }
   .game-page .game-panel { padding: 0 0 0 18px; gap: 14px; }
 }
 
@@ -329,7 +331,7 @@ a.store:active { transform: translateY(2px); box-shadow: 0 3px 0 rgba(17,17,17,.
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
-  .game-page .game-navigation button { flex: none; white-space: nowrap; }
+  .game-page .game-navigation a { flex: none; white-space: nowrap; }
 }
 
 /* ---------- tiles below the hero ---------- */
